@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="CoopertaiveProcurement.Core/CoopertaiveProcurement.Core.csproj" />
+  <Project Path="CoopertaiveProcurement.Infastructure/CoopertaiveProcurement.Infastructure.csproj" />
+  <Project Path="CoopertaiveProcurement.WebAPI/CoopertaiveProcurement.WebAPI.csproj" />
+</Solution>
