@@ -1,10 +1,14 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace CoopertaiveProcurement.Core.Models
+﻿namespace CooperativeProcurement.Core.Models
 {
-    internal class OrderStatus
+    public enum OrderStatus
     {
+        Pending = 0,
+        Approved = 1,
+        Completed = 2,
+        Cancelled = 3
     }
 }
+
+
+
+

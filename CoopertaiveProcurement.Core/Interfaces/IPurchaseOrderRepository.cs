@@ -1,10 +1,13 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using CooperativeProcurement.Core.Models;
 
-namespace CoopertaiveProcurement.Core.Interfaces
+namespace CooperativeProcurement.Core.Interfaces
 {
     public interface IPurchaseOrderRepository
     {
+        Task<List<PurchaseOrder>> GetAllAsync();
+        Task<PurchaseOrder?> GetByIdAsync(Guid id);
+        Task AddAsync(PurchaseOrder order);
+        Task UpdateAsync(PurchaseOrder order);
+        Task DeleteAsync(Guid id);
     }
 }

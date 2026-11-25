@@ -1,10 +1,11 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace CoopertaiveProcurement.Core.Models
+﻿namespace CooperativeProcurement.Core.Models
 {
-    internal class OrderItem
+    public class OrderItem
     {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public string Name { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal TotalPrice => Quantity * UnitPrice;
     }
 }
