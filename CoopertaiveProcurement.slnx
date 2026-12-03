@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="CooperativeProcurement.Analyzers/CooperativeProcurement.Analyzers.csproj" Id="ae78da3e-b466-4b10-bc8f-69652ce3aff3" />
   <Project Path="CoopertaiveProcurement.Core/CoopertaiveProcurement.Core.csproj" />
   <Project Path="CoopertaiveProcurement.Infastructure/CoopertaiveProcurement.Infastructure.csproj" />
   <Project Path="CoopertaiveProcurement.WebAPI/CoopertaiveProcurement.WebAPI.csproj" />
