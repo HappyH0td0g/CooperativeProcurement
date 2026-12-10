@@ -6,4 +6,5 @@
   <Project Path="CoopertaiveProcurement.Core/CoopertaiveProcurement.Core.csproj" />
   <Project Path="CoopertaiveProcurement.Infastructure/CoopertaiveProcurement.Infastructure.csproj" />
   <Project Path="CoopertaiveProcurement.WebAPI/CoopertaiveProcurement.WebAPI.csproj" />
+  <Project Path="ooperativeProcurement.Tests/CooperativeProcurement.Tests.csproj" Id="760a411b-df2f-4f36-a0d7-90c1b3517aa0" />
 </Solution>

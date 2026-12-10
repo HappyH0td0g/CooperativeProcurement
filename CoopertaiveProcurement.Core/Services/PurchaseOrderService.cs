@@ -24,6 +24,16 @@ namespace CoopertaiveProcurement.Core.Services
 
         public async Task<PurchaseOrder> CreateOrderAsync(string supplierName, List<OrderItem> items)
         {
+            if (string.IsNullOrWhiteSpace(supplierName))
+            {
+                throw new ArgumentException("Имя поставщика не может быть пустым.", nameof(supplierName));
+            }
+
+            if (items == null || items.Count == 0)
+            {
+                throw new ArgumentException("Список позиций заказа не может быть пустым.", nameof(items));
+            }
+
             PurchaseOrder order = new()
             {
                 SupplierName = supplierName,
