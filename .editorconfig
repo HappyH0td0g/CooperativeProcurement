@@ -86,7 +86,7 @@ dotnet_diagnostic.SA1309.severity = none
 dotnet_diagnostic.SA1600.severity = none
 dotnet_diagnostic.SA1633.severity = none
 dotnet_diagnostic.SA1518.severity = none
-
+dotnet_diagnostic.SA1602.severity = none
 
 # SonarAnalyzer.CSharp - настройка правил
 dotnet_diagnostic.S107.severity = suggestion
