@@ -4,7 +4,7 @@
 *.suo
 *.userosscache
 
-# Build Output
+# Build output
 bin/
 obj/
 out/
