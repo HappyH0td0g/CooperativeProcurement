@@ -32,5 +32,6 @@ jobs:
         run: dotnet format CoopertaiveProcurement.slnx --verify-no-changes --verbosity diagnostic
 
       - name: Check formatting
-        run: dotnet format CoopertaiveProcurement.slnx --verify-no-changes --severity error --verbosity diagnostic
+        run: dotnet format CoopertaiveProcurement.slnx --verify-no-changes --exclude CoopertaiveProcurement.Analyzers --verbosity diagnostic
+
 
