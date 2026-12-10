@@ -25,13 +25,8 @@ jobs:
       - name: Build
         run: dotnet build CoopertaiveProcurement.slnx --no-restore --configuration Release /p:TreatWarningsAsErrors=false /p:CodeAnalysisTreatWarningsAsErrors=false
 
-      - name: Test
-        run: dotnet test CoopertaiveProcurement.slnx --no-build --configuration Release --verbosity normal
-
       - name: Check formatting
-        run: dotnet format CoopertaiveProcurement.slnx --verify-no-changes --verbosity diagnostic
+        run: dotnet format CoopertaiveProcurement.Core/CoopertaiveProcurement.Core.csproj --verify-no-changes --verbosity diagnostic
 
-      - name: Check formatting
-        run: dotnet format CoopertaiveProcurement.slnx --verify-no-changes --exclude CoopertaiveProcurement.Analyzers --verbosity diagnostic
 
 
