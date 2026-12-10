@@ -65,5 +65,7 @@ namespace CoopertaiveProcurement.Infastructure.Repositories
             string json = JsonSerializer.Serialize(orders, this._jsonOptions);
             await File.WriteAllTextAsync(this._filePath, json);
         }
+
+        public void CreateAsync(PurchaseOrder purchaseOrder) => throw new NotImplementedException();
     }
 }

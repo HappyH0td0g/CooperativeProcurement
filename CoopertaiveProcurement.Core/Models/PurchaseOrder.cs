@@ -8,5 +8,12 @@ namespace CoopertaiveProcurement.Core.Models
         public List<OrderItem> Items { get; set; } = [];
         public decimal TotalAmount => Items.Sum(item => item.TotalPrice);
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
+        public bool IsValid()
+        {
+            return !string.IsNullOrWhiteSpace(SupplierName)
+                   && Items != null
+                   && Items.Count > 0
+                   && Items.All(i => i.Quantity > 0 && i.UnitPrice >= 0);
+        }
     }
 }

@@ -13,5 +13,7 @@ namespace CoopertaiveProcurement.Core.Interfaces
         Task UpdateAsync(PurchaseOrder order);
 
         Task DeleteAsync(Guid id);
+
+        void CreateAsync(PurchaseOrder purchaseOrder);
     }
 }
