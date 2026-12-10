@@ -1,4 +1,4 @@
-﻿namespace CooperativeProcurement.Analyzers.Models
+namespace CooperativeProcurement.Analyzers.Models
 {
     public class ClassInfo
     {

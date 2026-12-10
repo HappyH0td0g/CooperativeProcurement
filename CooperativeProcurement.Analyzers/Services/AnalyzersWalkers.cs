@@ -1,4 +1,4 @@
-﻿using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -15,18 +15,18 @@ namespace CooperativeProcurement.Analyzers.Services
 
         public AttributeWalker(string fileName)
         {
-            _fileName = fileName;
+            this._fileName = fileName;
         }
 
         public override void VisitClassDeclaration(ClassDeclarationSyntax node)
         {
-            _currentClassName = node.Identifier.Text;
+            this._currentClassName = node.Identifier.Text;
             base.VisitClassDeclaration(node);
         }
 
         public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
         {
-            if (_currentClassName != null && node.AttributeLists.Any())
+            if (this._currentClassName != null && node.AttributeLists.Any())
             {
                 int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 foreach (AttributeListSyntax attrList in node.AttributeLists)
@@ -34,7 +34,7 @@ namespace CooperativeProcurement.Analyzers.Services
                     foreach (AttributeSyntax attr in attrList.Attributes)
                     {
                         AttributedMethods.Add((
-                            _currentClassName,
+                            this._currentClassName,
                             node.Identifier.Text,
                             line,
                             attr.Name.ToString()
@@ -115,13 +115,13 @@ namespace CooperativeProcurement.Analyzers.Services
 
         public override void VisitClassDeclaration(ClassDeclarationSyntax node)
         {
-            _currentClassName = node.Identifier.Text;
+            this._currentClassName = node.Identifier.Text;
             base.VisitClassDeclaration(node);
         }
 
         public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
         {
-            if (_currentClassName != null)
+            if (this._currentClassName != null)
             {
                 ComplexityCounter counter = new();
                 counter.Visit(node);
@@ -130,7 +130,7 @@ namespace CooperativeProcurement.Analyzers.Services
                 int lineCount = span.EndLinePosition.Line - span.StartLinePosition.Line + 1;
 
                 MethodComplexity.Add((
-                    _currentClassName,
+                    this._currentClassName,
                     node.Identifier.Text,
                     counter.Complexity,
                     lineCount

@@ -1,4 +1,4 @@
-﻿using CooperativeProcurement.Analyzers.Analyzers;
+using CooperativeProcurement.Analyzers.Analyzers;
 using CooperativeProcurement.Analyzers.Models;
 using CooperativeProcurement.Analyzers.Services;
 using Microsoft.CodeAnalysis;

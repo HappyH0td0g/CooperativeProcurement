@@ -1,4 +1,4 @@
-﻿using CooperativeProcurement.Analyzers.Models;
+using CooperativeProcurement.Analyzers.Models;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -18,20 +18,20 @@ namespace CooperativeProcurement.Analyzers.Services
 
         public AllClassesWalker(string projectName, string fileName, string filePath)
         {
-            _projectName = projectName;
-            _fileName = fileName;
-            _filePath = filePath;
+            this._projectName = projectName;
+            this._fileName = fileName;
+            this._filePath = filePath;
         }
 
         public override void VisitNamespaceDeclaration(NamespaceDeclarationSyntax node)
         {
-            _currentNamespace = node.Name.ToString();
+            this._currentNamespace = node.Name.ToString();
             base.VisitNamespaceDeclaration(node);
         }
 
         public override void VisitFileScopedNamespaceDeclaration(FileScopedNamespaceDeclarationSyntax node)
         {
-            _currentNamespace = node.Name.ToString();
+            this._currentNamespace = node.Name.ToString();
             base.VisitFileScopedNamespaceDeclaration(node);
         }
 
@@ -40,16 +40,16 @@ namespace CooperativeProcurement.Analyzers.Services
             ClassInfo classInfo = new()
             {
                 Name = node.Identifier.Text,
-                FullName = string.IsNullOrEmpty(_currentNamespace)
+                FullName = string.IsNullOrEmpty(this._currentNamespace)
                     ? node.Identifier.Text
-                    : $"{_currentNamespace}.{node.Identifier.Text}",
-                Namespace = _currentNamespace ?? "global",
+                    : $"{this._currentNamespace}.{node.Identifier.Text}",
+                Namespace = this._currentNamespace ?? "global",
                 Modifiers = node.Modifiers.Select(m => m.Text).ToList(),
                 BaseType = node.BaseList?.Types.FirstOrDefault()?.ToString() ?? "object",
                 Interfaces = node.BaseList?.Types.Skip(1).Select(t => t.ToString()).ToList() ?? [],
                 Line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
-                ProjectName = _projectName,
-                FilePath = _filePath
+                ProjectName = this._projectName,
+                FilePath = this._filePath
             };
 
             // Методы

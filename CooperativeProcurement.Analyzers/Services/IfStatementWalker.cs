@@ -1,4 +1,4 @@
-﻿using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -16,30 +16,30 @@ namespace CooperativeProcurement.Analyzers.Services
 
         public IfStatementWalker(string fileName)
         {
-            _fileName = fileName;
+            this._fileName = fileName;
         }
 
         public override void VisitClassDeclaration(ClassDeclarationSyntax node)
         {
-            _currentClassName = node.Identifier.Text;
+            this._currentClassName = node.Identifier.Text;
             base.VisitClassDeclaration(node);
         }
 
         public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
         {
-            _currentMethodName = node.Identifier.Text;
+            this._currentMethodName = node.Identifier.Text;
             base.VisitMethodDeclaration(node);
         }
 
         public override void VisitIfStatement(IfStatementSyntax node)
         {
-            if (_currentClassName != null && _currentMethodName != null)
+            if (this._currentClassName != null && this._currentMethodName != null)
             {
                 FileLinePositionSpan location = node.GetLocation().GetLineSpan();
                 int line = location.StartLinePosition.Line + 1;
                 IfStatements.Add((
-                    _currentClassName,
-                    _currentMethodName,
+                    this._currentClassName,
+                    this._currentMethodName,
                     line,
                     node.Condition.ToString()
                 ));
