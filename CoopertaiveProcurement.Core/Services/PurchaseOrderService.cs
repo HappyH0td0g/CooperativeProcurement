@@ -1,7 +1,7 @@
-﻿using CooperativeProcurement.Core.Interfaces;
-using CooperativeProcurement.Core.Models;
+using CoopertaiveProcurement.Core.Interfaces;
+using CoopertaiveProcurement.Core.Models;
 
-namespace CooperativeProcurement.Core.Services
+namespace CoopertaiveProcurement.Core.Services
 {
     public class PurchaseOrderService
     {
@@ -9,55 +9,61 @@ namespace CooperativeProcurement.Core.Services
 
         public PurchaseOrderService(IPurchaseOrderRepository repository)
         {
-            _repository = repository;
+            this._repository = repository;
         }
 
         public async Task<List<PurchaseOrder>> GetAllOrdersAsync()
         {
-            return await _repository.GetAllAsync();
+            return await this._repository.GetAllAsync();
         }
 
         public async Task<PurchaseOrder?> GetOrderByIdAsync(Guid id)
         {
-            return await _repository.GetByIdAsync(id);
+            return await this._repository.GetByIdAsync(id);
         }
 
         public async Task<PurchaseOrder> CreateOrderAsync(string supplierName, List<OrderItem> items)
         {
-            var order = new PurchaseOrder
+            PurchaseOrder order = new()
             {
                 SupplierName = supplierName,
                 Items = items,
                 OrderDate = DateTime.UtcNow,
-                Status = OrderStatus.Pending
+                Status = OrderStatus.Pending,
             };
 
-            await _repository.AddAsync(order);
+            await this._repository.AddAsync(order);
             return order;
         }
 
         public async Task<bool> UpdateOrderStatusAsync(Guid id, OrderStatus status)
         {
-            var order = await _repository.GetByIdAsync(id);
-            if (order == null) return false;
+            var order = await this._repository.GetByIdAsync(id);
+            if (order == null)
+            {
+                return false;
+            }
 
             order.Status = status;
-            await _repository.UpdateAsync(order);
+            await this._repository.UpdateAsync(order);
             return true;
         }
 
         public async Task<bool> DeleteOrderAsync(Guid id)
         {
-            var order = await _repository.GetByIdAsync(id);
-            if (order == null) return false;
+            var order = await this._repository.GetByIdAsync(id);
+            if (order == null)
+            {
+                return false;
+            }
 
-            await _repository.DeleteAsync(id);
+            await this._repository.DeleteAsync(id);
             return true;
         }
 
         public async Task<decimal> GetTotalProcurementAmountAsync()
         {
-            var orders = await _repository.GetAllAsync();
+            var orders = await this._repository.GetAllAsync();
             return orders.Sum(o => o.TotalAmount);
         }
     }

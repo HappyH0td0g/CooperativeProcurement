@@ -1,9 +1,9 @@
-﻿using CooperativeProcurement.Core.Models;
-using CooperativeProcurement.Core.Services;
-using CooperativeProcurement.WebAPI.Requests;
+using CoopertaiveProcurement.Core.Models;
+using CoopertaiveProcurement.Core.Services;
+using CoopertaiveProcurement.WebAPI.Requests;
 using Microsoft.AspNetCore.Mvc;
 
-namespace CooperativeProcurement.WebAPI.Controllers
+namespace CoopertaiveProcurement.WebAPI.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
@@ -13,13 +13,13 @@ namespace CooperativeProcurement.WebAPI.Controllers
 
         public PurchaseOrdersController(PurchaseOrderService service)
         {
-            _service = service;
+            this._service = service;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var orders = await _service.GetAllOrdersAsync();
+            List<PurchaseOrder> orders = await this._service.GetAllOrdersAsync();
             return Ok(orders);
         }
 
@@ -30,41 +30,38 @@ namespace CooperativeProcurement.WebAPI.Controllers
             {
                 Name = i.Name,
                 Quantity = i.Quantity,
-                UnitPrice = i.UnitPrice
+                UnitPrice = i.UnitPrice,
             }).ToList();
 
-            var createdOrder = await _service.CreateOrderAsync(request.SupplierName, items);
-            return CreatedAtAction(nameof(GetById), new { id = createdOrder.Id }, createdOrder);
+            PurchaseOrder createdOrder = await this._service.CreateOrderAsync(request.SupplierName, items);
+            return this.CreatedAtAction(nameof(this.GetById), new { id = createdOrder.Id }, createdOrder);
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById(Guid id)
         {
-            var order = await _service.GetOrderByIdAsync(id);
-            if (order == null) return NotFound();
-            return Ok(order);
+            PurchaseOrder? order = await this._service.GetOrderByIdAsync(id);
+            return order == null ? NotFound() : this.Ok(order);
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var deleted = await _service.DeleteOrderAsync(id);
-            if (!deleted) return NotFound();
-            return NoContent();
+            var deleted = await this._service.DeleteOrderAsync(id);
+            return !deleted ? NotFound() : NoContent();
         }
 
         [HttpPut("{id}/status")]
         public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateStatusRequest request)
         {
-            var updated = await _service.UpdateOrderStatusAsync(id, request.Status);
-            if (!updated) return NotFound();
-            return NoContent();
+            var updated = await this._service.UpdateOrderStatusAsync(id, request.Status);
+            return !updated ? NotFound() : NoContent();
         }
 
         [HttpGet("total")]
         public async Task<IActionResult> GetTotal()
         {
-            var total = await _service.GetTotalProcurementAmountAsync();
+            var total = await this._service.GetTotalProcurementAmountAsync();
             return Ok(new { totalAmount = total });
         }
     }

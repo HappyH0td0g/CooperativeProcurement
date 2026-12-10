@@ -1,6 +1,6 @@
-﻿using CooperativeProcurement.Core.Models;
+using CoopertaiveProcurement.Core.Models;
 
-namespace CooperativeProcurement.WebAPI.Requests
+namespace CoopertaiveProcurement.WebAPI.Requests
 {
     public class UpdateStatusRequest
     {

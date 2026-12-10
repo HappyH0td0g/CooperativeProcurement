@@ -1,9 +1,9 @@
-﻿namespace CooperativeProcurement.WebAPI.Requests
+﻿namespace CoopertaiveProcurement.WebAPI.Requests
 {
     public class CreateOrderRequest
     {
         public string SupplierName { get; set; } = string.Empty;
-        public List<OrderItemRequest> Items { get; set; } = new();
+        public List<OrderItemRequest> Items { get; set; } = [];
     }
 
     public class OrderItemRequest

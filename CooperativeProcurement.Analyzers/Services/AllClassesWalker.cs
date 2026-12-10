@@ -10,7 +10,7 @@ namespace CooperativeProcurement.Analyzers.Services
     /// </summary>
     public class AllClassesWalker : CSharpSyntaxWalker
     {
-        public List<ClassInfo> Classes { get; } = new();
+        public List<ClassInfo> Classes { get; } = [];
         private readonly string _projectName;
         private readonly string _fileName;
         private readonly string _filePath;
@@ -37,7 +37,7 @@ namespace CooperativeProcurement.Analyzers.Services
 
         public override void VisitClassDeclaration(ClassDeclarationSyntax node)
         {
-            var classInfo = new ClassInfo
+            ClassInfo classInfo = new()
             {
                 Name = node.Identifier.Text,
                 FullName = string.IsNullOrEmpty(_currentNamespace)
@@ -46,32 +46,32 @@ namespace CooperativeProcurement.Analyzers.Services
                 Namespace = _currentNamespace ?? "global",
                 Modifiers = node.Modifiers.Select(m => m.Text).ToList(),
                 BaseType = node.BaseList?.Types.FirstOrDefault()?.ToString() ?? "object",
-                Interfaces = node.BaseList?.Types.Skip(1).Select(t => t.ToString()).ToList() ?? new List<string>(),
+                Interfaces = node.BaseList?.Types.Skip(1).Select(t => t.ToString()).ToList() ?? [],
                 Line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1,
                 ProjectName = _projectName,
                 FilePath = _filePath
             };
 
-            // Собираем методы
-            foreach (var member in node.Members.OfType<MethodDeclarationSyntax>())
+            // Методы
+            foreach (MethodDeclarationSyntax member in node.Members.OfType<MethodDeclarationSyntax>())
             {
-                var methodInfo = ExtractMethodInfo(member);
+                MethodInfo methodInfo = ExtractMethodInfo(member);
                 classInfo.Methods.Add(methodInfo);
             }
 
-            // Собираем свойства
-            foreach (var member in node.Members.OfType<PropertyDeclarationSyntax>())
+            // Свойства
+            foreach (PropertyDeclarationSyntax member in node.Members.OfType<PropertyDeclarationSyntax>())
             {
-                var propInfo = ExtractPropertyInfo(member);
+                PropertyInfo propInfo = ExtractPropertyInfo(member);
                 classInfo.Properties.Add(propInfo);
             }
 
-            // Собираем поля
-            foreach (var member in node.Members.OfType<FieldDeclarationSyntax>())
+            // Поля
+            foreach (FieldDeclarationSyntax member in node.Members.OfType<FieldDeclarationSyntax>())
             {
-                foreach (var variable in member.Declaration.Variables)
+                foreach (VariableDeclaratorSyntax variable in member.Declaration.Variables)
                 {
-                    var fieldInfo = new FieldInfo
+                    FieldInfo fieldInfo = new()
                     {
                         Name = variable.Identifier.Text,
                         Type = member.Declaration.Type.ToString(),
@@ -88,7 +88,7 @@ namespace CooperativeProcurement.Analyzers.Services
 
         private MethodInfo ExtractMethodInfo(MethodDeclarationSyntax node)
         {
-            var info = new MethodInfo
+            MethodInfo info = new()
             {
                 Name = node.Identifier.Text,
                 ReturnType = node.ReturnType.ToString(),
@@ -105,9 +105,9 @@ namespace CooperativeProcurement.Analyzers.Services
             };
 
             // Параметры
-            foreach (var param in node.ParameterList.Parameters)
+            foreach (ParameterSyntax param in node.ParameterList.Parameters)
             {
-                var paramInfo = new ParameterInfo
+                ParameterInfo paramInfo = new()
                 {
                     Name = param.Identifier.Text,
                     Type = param.Type?.ToString() ?? "var",
@@ -123,12 +123,12 @@ namespace CooperativeProcurement.Analyzers.Services
             // Количество строк
             if (node.Body != null)
             {
-                var lines = node.Body.Statements.Count;
+                int lines = node.Body.Statements.Count;
                 info.LineCount = lines;
             }
 
             // Цикломатическая сложность
-            var complexityWalker = new ComplexityCounter();
+            ComplexityCounter complexityWalker = new();
             complexityWalker.Visit(node);
             info.ComplexityScore = complexityWalker.Complexity;
 
@@ -137,7 +137,7 @@ namespace CooperativeProcurement.Analyzers.Services
 
         private PropertyInfo ExtractPropertyInfo(PropertyDeclarationSyntax node)
         {
-            var info = new PropertyInfo
+            PropertyInfo info = new()
             {
                 Name = node.Identifier.Text,
                 Type = node.Type.ToString(),

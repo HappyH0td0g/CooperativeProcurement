@@ -9,7 +9,7 @@ namespace CooperativeProcurement.Analyzers.Services
     /// </summary>
     public class IfStatementWalker : CSharpSyntaxWalker
     {
-        public List<(string ClassName, string MethodName, int Line, string Condition)> IfStatements { get; } = new();
+        public List<(string ClassName, string MethodName, int Line, string Condition)> IfStatements { get; } = [];
         private string? _currentClassName;
         private string? _currentMethodName;
         private readonly string _fileName;
@@ -35,8 +35,8 @@ namespace CooperativeProcurement.Analyzers.Services
         {
             if (_currentClassName != null && _currentMethodName != null)
             {
-                var location = node.GetLocation().GetLineSpan();
-                var line = location.StartLinePosition.Line + 1;
+                FileLinePositionSpan location = node.GetLocation().GetLineSpan();
+                int line = location.StartLinePosition.Line + 1;
                 IfStatements.Add((
                     _currentClassName,
                     _currentMethodName,

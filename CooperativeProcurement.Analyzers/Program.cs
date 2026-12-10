@@ -1,39 +1,37 @@
-﻿using System.Text;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.MSBuild;
+﻿using CooperativeProcurement.Analyzers.Analyzers;
 using CooperativeProcurement.Analyzers.Models;
 using CooperativeProcurement.Analyzers.Services;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.MSBuild;
+using Microsoft.CodeAnalysis.Text;
+using System.Text;
 
 namespace CooperativeProcurement.Analyzers
 {
-    class Program
+    internal class Program
     {
-        private static List<ClassInfo> _allClasses = new();
-        private static Dictionary<string, int> _namespaceStats = new();
+        private static readonly List<ClassInfo> _allClasses = [];
+        private static readonly Dictionary<string, int> _namespaceStats = [];
         private static int _totalLinesOfCode = 0;
 
-        static async Task Main(string[] args)
+        private static async Task Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
 
-            // Путь к файлу решения относительно текущей папки
-            string solutionPath = Path.Combine("..", "..", "..", "..", "CooperativeProcurement.sln");
+            string baseDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
 
-            // Проверка существования файла
-            if (!File.Exists(solutionPath))
+            if (!Directory.Exists(baseDir))
             {
-                Console.WriteLine($"Файл решения не найден по пути: {solutionPath}");
-                Console.WriteLine("Пожалуйста, укажите правильный путь к решению.");
+                Console.WriteLine($"Папка решения не найдена: {baseDir}");
                 return;
             }
 
-            Console.WriteLine("Синтаксический анализ кода с помощью Roslyn\n");
-            Console.WriteLine($"Загрузка решения: {solutionPath}");
+            Console.WriteLine("Синтаксический и семантический анализ кода с помощью Roslyn\n");
+            Console.WriteLine($"Загрузка проектов из папки: {baseDir}");
 
-            // Создание рабочего пространства для загрузки решения
-            var workspace = MSBuildWorkspace.Create();
-
-            // Отключение логирования предупреждений о загрузке проектов
+            MSBuildWorkspace workspace = MSBuildWorkspace.Create();
             workspace.WorkspaceFailed += (sender, e) =>
             {
                 if (e.Diagnostic.Kind == WorkspaceDiagnosticKind.Warning)
@@ -42,10 +40,38 @@ namespace CooperativeProcurement.Analyzers
                 }
             };
 
-            // Загрузка решения
-            var solution = await workspace.OpenSolutionAsync(solutionPath);
+            // Ищем все файлы проектов внутри папки решения и открываем их
+            string[] projectFiles = Directory.GetFiles(baseDir, "*.csproj", SearchOption.AllDirectories);
+            foreach (string projFile in projectFiles)
+            {
+                _ = await workspace.OpenProjectAsync(projFile);
+            }
+
+            Solution solution = workspace.CurrentSolution;
             Console.WriteLine($"Загружено {solution.Projects.Count()} проектов\n");
 
+
+
+            // ЛАБОРАТОРНАЯ РАБОТА  3: Анализ комментариев
+
+            Console.WriteLine("Выберите режим анализа комментариев:");
+            Console.WriteLine("  1 - Синтаксический (через тривии)");
+            Console.WriteLine("  2 - Семантический (через SemanticModel)");
+            Console.Write("Ваш выбор: ");
+
+            string? choice = Console.ReadLine();
+            MethodCommentAnalyzer.Mode = choice == "2"
+                ? AnalysisMode.Semantic
+                : AnalysisMode.Syntactic;
+
+            Console.WriteLine($"Режим: {MethodCommentAnalyzer.Mode}\n");
+
+            // Запуск проверки XML-комментариев у публичных методов
+            await CheckMethodComments(solution);
+
+            // ==========================================
+            // ЛАБОРАТОРНАЯ РАБОТА № 2: Синтаксический анализ
+            // ==========================================
             // Анализ всех классов
             await AnalyzeAllClasses(solution);
 
@@ -67,26 +93,28 @@ namespace CooperativeProcurement.Analyzers
             // Визуализация структуры
             await VisualizeClassHierarchy(solution);
 
-            // Экспорт результатов
+            // Экспорт результатов в JSON
             await ExportResults();
 
-            // Обход всех проектов и документов
-            foreach (var project in solution.Projects)
+            // Обход всех проектов и документов с подсчётом узлов и токенов
+            foreach (Project project in solution.Projects)
             {
                 Console.WriteLine($"\nПроект: {project.Name} ---");
                 Console.WriteLine($"Документов: {project.Documents.Count()}");
 
-                foreach (var document in project.Documents)
+                foreach (Document document in project.Documents)
                 {
                     Console.WriteLine($"\nДокумент: {document.Name}");
 
-                    // Синтаксическое дерево
-                    var syntaxTree = await document.GetSyntaxTreeAsync();
-                    if (syntaxTree == null) continue;
-                    var root = await syntaxTree.GetRootAsync();
+                    SyntaxTree? syntaxTree = await document.GetSyntaxTreeAsync();
+                    if (syntaxTree == null)
+                    {
+                        continue;
+                    }
 
-                    // Создание и запуск обходчика
-                    var walker = new SyntaxTreeWalker();
+                    SyntaxNode root = await syntaxTree.GetRootAsync();
+
+                    SyntaxTreeWalker walker = new();
                     walker.Visit(root);
 
                     Console.WriteLine($"Всего узлов: {walker.NodeCount}");
@@ -97,295 +125,470 @@ namespace CooperativeProcurement.Analyzers
             Console.WriteLine("\nАнализ завершен");
         }
 
-        static async Task AnalyzeAllClasses(Solution solution)
+        // ==========================================
+        // МЕТОДЫ ЛАБОРАТОРНОЙ РАБОТЫ № 3
+        // ==========================================
+
+        private static async Task CheckMethodComments(Solution solution)
+        {
+            Console.WriteLine("Проверка XML-комментариев у публичных методов");
+
+            MethodCommentAnalyzer analyzer = new();
+            DiagnosticDescriptor rule = analyzer.SupportedDiagnostics.First();
+
+            List<(string File, string Class, string Method, int Line)> problems = [];
+
+            foreach (Project project in solution.Projects)
+            {
+                foreach (Document document in project.Documents)
+                {
+                    if (document.Name.EndsWith(".g.cs") || document.Name.EndsWith(".designer.cs"))
+                    {
+                        continue;
+                    }
+
+                    SyntaxTree? root = await document.GetSyntaxTreeAsync();
+                    if (root == null)
+                    {
+                        continue;
+                    }
+
+                    SyntaxNode syntaxRoot = await root.GetRootAsync();
+                    SemanticModel? semanticModel = await document.GetSemanticModelAsync();
+
+                    IEnumerable<MethodDeclarationSyntax> methods = syntaxRoot.DescendantNodes().OfType<MethodDeclarationSyntax>();
+
+                    foreach (MethodDeclarationSyntax method in methods)
+                    {
+                        bool shouldReport = false;
+
+                        if (MethodCommentAnalyzer.Mode == AnalysisMode.Semantic && semanticModel != null)
+                        {
+                            IMethodSymbol? symbol = semanticModel.GetDeclaredSymbol(method);
+                            if (symbol == null)
+                            {
+                                continue;
+                            }
+
+                            if (symbol.DeclaredAccessibility == Accessibility.Private)
+                            {
+                                continue;
+                            }
+
+                            if (symbol.IsOverride)
+                            {
+                                continue;
+                            }
+
+                            string? documentation = symbol.GetDocumentationCommentXml();
+                            shouldReport = string.IsNullOrEmpty(documentation);
+                        }
+                        else
+                        {
+                            bool isPublic = method.Modifiers.Any(SyntaxKind.PublicKeyword);
+                            bool isProtected = method.Modifiers.Any(SyntaxKind.ProtectedKeyword);
+                            bool isInternal = method.Modifiers.Any(SyntaxKind.InternalKeyword);
+
+                            if (!isPublic && !isProtected && !isInternal)
+                            {
+                                continue;
+                            }
+
+                            if (method.Modifiers.Any(SyntaxKind.OverrideKeyword))
+                            {
+                                continue;
+                            }
+
+                            shouldReport = !HasXmlComment(method);
+                        }
+
+                        if (shouldReport)
+                        {
+                            int line = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                            problems.Add((
+                                document.Name,
+                                GetClassName(method),
+                                method.Identifier.Text,
+                                line
+                            ));
+                        }
+                    }
+                }
+            }
+
+            Console.WriteLine();
+            if (problems.Any())
+            {
+                Console.WriteLine($"Найдено методов без комментариев: {problems.Count}\n");
+
+                IEnumerable<IGrouping<string, (string File, string Class, string Method, int Line)>> grouped = problems.GroupBy(p => p.File);
+                foreach (IGrouping<string, (string File, string Class, string Method, int Line)> group in grouped)
+                {
+                    Console.WriteLine($"{group.Key}:");
+                    foreach ((string File, string Class, string Method, int Line) problem in group)
+                    {
+                        Console.WriteLine($"  • {problem.Class}.{problem.Method}() → строка {problem.Line}");
+                    }
+                    Console.WriteLine();
+                }
+            }
+            else
+            {
+                Console.WriteLine("Все публичные методы имеют XML-комментарии!");
+                Console.WriteLine();
+            }
+        }
+
+        private static bool HasXmlComment(MethodDeclarationSyntax method)
+        {
+            foreach (SyntaxTrivia trivia in method.GetLeadingTrivia())
+            {
+                if (trivia.Kind() is SyntaxKind.SingleLineDocumentationCommentTrivia or
+                    SyntaxKind.MultiLineDocumentationCommentTrivia)
+                {
+                    if (trivia.GetStructure() is DocumentationCommentTriviaSyntax doc)
+                    {
+                        if (doc.Content.OfType<XmlElementSyntax>()
+                            .Any(e => e.StartTag.Name.ToString() == "summary"))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static string GetClassName(MethodDeclarationSyntax method)
+        {
+            SyntaxNode? parent = method.Parent;
+            while (parent != null)
+            {
+                if (parent is ClassDeclarationSyntax classDecl)
+                {
+                    return classDecl.Identifier.Text;
+                }
+
+                parent = parent.Parent;
+            }
+            return "Unknown";
+        }
+
+        // ==========================================
+        // МЕТОДЫ ЛАБОРАТОРНОЙ РАБОТЫ № 2
+        // ==========================================
+
+        private static async Task AnalyzeAllClasses(Solution solution)
         {
             Console.WriteLine("Анализ всех классов в проекте");
             _allClasses.Clear();
-
-            foreach (var project in solution.Projects)
+            foreach (Project project in solution.Projects)
             {
-                foreach (var document in project.Documents)
+                foreach (Document document in project.Documents)
                 {
                     if (document.Name.EndsWith(".g.cs") || document.Name.EndsWith(".designer.cs"))
+                    {
                         continue;
+                    }
 
-                    var syntaxTree = await document.GetSyntaxTreeAsync();
-                    if (syntaxTree == null) continue;
+                    SyntaxTree? syntaxTree = await document.GetSyntaxTreeAsync();
+                    if (syntaxTree == null)
+                    {
+                        continue;
+                    }
 
-                    var root = await syntaxTree.GetRootAsync();
-
-                    // Считаем строки кода
-                    var lines = (await syntaxTree.GetTextAsync()).Lines;
+                    SyntaxNode root = await syntaxTree.GetRootAsync();
+                    TextLineCollection lines = (await syntaxTree.GetTextAsync()).Lines;
                     _totalLinesOfCode += lines.Count;
-
-                    // Создаем обходчик для классов
-                    var walker = new AllClassesWalker(project.Name, document.Name, document.FilePath ?? string.Empty);
+                    AllClassesWalker walker = new(project.Name, document.Name, document.FilePath ?? string.Empty);
                     walker.Visit(root);
-
                     _allClasses.AddRange(walker.Classes);
-
-                    // Собираем статистику по пространствам имен
-                    foreach (var classInfo in walker.Classes)
+                    foreach (ClassInfo classInfo in walker.Classes)
                     {
                         if (!string.IsNullOrEmpty(classInfo.Namespace))
                         {
                             if (!_namespaceStats.ContainsKey(classInfo.Namespace))
+                            {
                                 _namespaceStats[classInfo.Namespace] = 0;
+                            }
+
                             _namespaceStats[classInfo.Namespace]++;
                         }
                     }
                 }
             }
-
             Console.WriteLine($"Всего найдено классов: {_allClasses.Count}");
             Console.WriteLine($"Всего строк кода: {_totalLinesOfCode}");
             Console.WriteLine($"Среднее количество строк на класс: {_totalLinesOfCode / (_allClasses.Count > 0 ? _allClasses.Count : 1):F0}");
         }
-
-        static void PrintStatistics()
+        private static void PrintStatistics()
         {
-            Console.WriteLine("Общая статистика проекта");
-            var totalMethods = _allClasses.Sum(c => c.Methods.Count);
-            var totalProperties = _allClasses.Sum(c => c.Properties.Count);
-            var totalFields = _allClasses.Sum(c => c.Fields.Count);
-            var totalMembers = _allClasses.Sum(c => c.MemberCount);
-
+            Console.WriteLine("\nОбщая статистика проекта");
+            int totalMethods = _allClasses.Sum(c => c.Methods.Count);
+            int totalProperties = _allClasses.Sum(c => c.Properties.Count);
+            int totalFields = _allClasses.Sum(c => c.Fields.Count);
+            int totalMembers = _allClasses.Sum(c => c.MemberCount);
             Console.WriteLine($"Статистика по классам:");
-            Console.WriteLine($" Всего классов: {_allClasses.Count}");
-            Console.WriteLine($" Всего методов: {totalMethods}");
-            Console.WriteLine($" Всего свойств: {totalProperties}");
-            Console.WriteLine($" Всего полей: {totalFields}");
-            Console.WriteLine($" Всего членов классов: {totalMembers}");
-
-            if (_allClasses.Count > 0)
+            Console.WriteLine($"  Всего классов: {_allClasses.Count}");
+            Console.WriteLine($"  Всего методов: {totalMethods}");
+            Console.WriteLine($"  Всего свойств: {totalProperties}");
+            Console.WriteLine($"  Всего полей: {totalFields}");
+            Console.WriteLine($"  Всего членов классов: {totalMembers}");
+            Console.WriteLine($"  Среднее количество членов на класс: {(_allClasses.Count > 0 ? (double)totalMembers / _allClasses.Count : 0):F2}");
+            Console.WriteLine($"\nСтатистика по пространствам имен:");
+            foreach (KeyValuePair<string, int> ns in _namespaceStats.OrderByDescending(x => x.Value))
             {
-                Console.WriteLine($" Среднее количество членов на класс: {(double)totalMembers / _allClasses.Count:F2}");
+                Console.WriteLine($"  • {ns.Key}: {ns.Value} классов");
             }
-
-            Console.WriteLine($"\n📂 Статистика по пространствам имен:");
-            foreach (var ns in _namespaceStats.OrderByDescending(x => x.Value))
-            {
-                Console.WriteLine($" • {ns.Key}: {ns.Value} классов");
-            }
-
-            var largestClass = _allClasses.OrderByDescending(c => c.MemberCount).FirstOrDefault();
+            ClassInfo? largestClass = _allClasses.OrderByDescending(c => c.MemberCount).FirstOrDefault();
             if (largestClass != null)
             {
                 Console.WriteLine($"\nСамый большой класс: {largestClass.FullName}");
-                Console.WriteLine($" Членов: {largestClass.MemberCount}");
-                Console.WriteLine($" Методов: {largestClass.Methods.Count}");
-                Console.WriteLine($" Свойств: {largestClass.Properties.Count}");
-                Console.WriteLine($" Поля: {largestClass.Fields.Count}");
+                Console.WriteLine($"  Членов: {largestClass.MemberCount}");
+                Console.WriteLine($"  Методов: {largestClass.Methods.Count}");
+                Console.WriteLine($"  Свойств: {largestClass.Properties.Count}");
+                Console.WriteLine($"  Поля: {largestClass.Fields.Count}");
             }
         }
-
-        static void PrintClassDetails()
+        private static void PrintClassDetails()
         {
-            Console.WriteLine("Детальная информация о классах");
-            var groupedClasses = _allClasses
-                .GroupBy(c => c.ProjectName)
-                .OrderBy(g => g.Key);
-
-            foreach (var group in groupedClasses)
+            Console.WriteLine("\nДетальная информация о классах");
+            IOrderedEnumerable<IGrouping<string, ClassInfo>> groupedClasses = _allClasses
+            .GroupBy(c => c.ProjectName)
+            .OrderBy(g => g.Key);
+            foreach (IGrouping<string, ClassInfo>? group in groupedClasses)
             {
                 Console.WriteLine($"\nПроект: {group.Key}");
-                Console.WriteLine($" Классов: {group.Count()}");
-                Console.WriteLine(" " + new string('─', 60));
-
-                foreach (var classInfo in group.OrderBy(c => c.Namespace).ThenBy(c => c.Name))
+                Console.WriteLine($"  Классов: {group.Count()}");
+                Console.WriteLine("  " + new string('─', 60));
+                foreach (ClassInfo? classInfo in group.OrderBy(c => c.Namespace).ThenBy(c => c.Name))
                 {
-                    Console.WriteLine($"\n {classInfo.FullName}");
-                    Console.WriteLine($" Модификаторы: {string.Join(" ", classInfo.Modifiers)}");
-                    Console.WriteLine($" Базовый класс: {classInfo.BaseType}");
-                    Console.WriteLine($" Интерфейсы: {(classInfo.Interfaces.Any() ? string.Join(", ", classInfo.Interfaces) : "нет")}");
-                    Console.WriteLine($" Методов: {classInfo.Methods.Count}");
-                    Console.WriteLine($" Свойств: {classInfo.Properties.Count}");
-                    Console.WriteLine($" Поля: {classInfo.Fields.Count}");
-                    Console.WriteLine($" Строка: {classInfo.Line}");
-
+                    Console.WriteLine($"\n  {classInfo.FullName}");
+                    Console.WriteLine($"    Модификаторы: {string.Join(" ", classInfo.Modifiers)}");
+                    Console.WriteLine($"    Базовый класс: {classInfo.BaseType}");
+                    Console.WriteLine($"    Интерфейсы: {(classInfo.Interfaces.Any() ? string.Join(", ", classInfo.Interfaces) : "нет")}");
+                    Console.WriteLine($"    Методов: {classInfo.Methods.Count}");
+                    Console.WriteLine($"    Свойств: {classInfo.Properties.Count}");
+                    Console.WriteLine($"    Поля: {classInfo.Fields.Count}");
+                    Console.WriteLine($"    Строка: {classInfo.Line}");
                     if (classInfo.Methods.Any())
                     {
-                        Console.WriteLine($" Методы (первые 3):");
-                        foreach (var method in classInfo.Methods.Take(3))
+                        Console.WriteLine($"    Методы (первые 3):");
+                        foreach (MethodInfo? method in classInfo.Methods.Take(3))
                         {
-                            var modifiers = string.Join(" ", method.Modifiers);
-                            Console.WriteLine($" - {modifiers} {method.ReturnType} {method.Name}()");
+                            string modifiers = string.Join(" ", method.Modifiers);
+                            Console.WriteLine($"      - {modifiers} {method.ReturnType} {method.Name}()");
                         }
                         if (classInfo.Methods.Count > 3)
-                            Console.WriteLine($" ... и еще {classInfo.Methods.Count - 3} методов");
+                        {
+                            Console.WriteLine($"      ... и еще {classInfo.Methods.Count - 3} методов");
+                        }
                     }
-
                     if (classInfo.Properties.Any())
                     {
-                        Console.WriteLine($" Свойства:");
-                        foreach (var prop in classInfo.Properties.Take(5))
+                        Console.WriteLine($"    Свойства:");
+                        foreach (PropertyInfo? prop in classInfo.Properties.Take(5))
                         {
-                            var modifiers = string.Join(" ", prop.Modifiers);
-                            var accessors = "";
-                            if (prop.HasGetter && prop.HasSetter) accessors = "{ get; set; }";
-                            else if (prop.HasGetter) accessors = "{ get; }";
-                            else if (prop.HasSetter) accessors = "{ set; }";
+                            string modifiers = string.Join(" ", prop.Modifiers);
+                            string accessors = "";
+                            if (prop.HasGetter && prop.HasSetter)
+                            {
+                                accessors = "{ get; set; }";
+                            }
+                            else if (prop.HasGetter)
+                            {
+                                accessors = "{ get; }";
+                            }
+                            else if (prop.HasSetter)
+                            {
+                                accessors = "{ set; }";
+                            }
 
-                            Console.WriteLine($" - {modifiers} {prop.Type} {prop.Name} {accessors}");
+                            Console.WriteLine($"      - {modifiers} {prop.Type} {prop.Name} {accessors}");
                         }
                         if (classInfo.Properties.Count > 5)
-                            Console.WriteLine($" ... и еще {classInfo.Properties.Count - 5} свойств");
+                        {
+                            Console.WriteLine($"      ... и еще {classInfo.Properties.Count - 5} свойств");
+                        }
                     }
                 }
             }
         }
-        static async Task FindIfStatements(Solution solution)
+        private static async Task FindIfStatements(Solution solution)
         {
-            Console.WriteLine("Поиск if-конструкций в коде");
-            var ifStatements = new List<(string Class, string Method, string File, int Line, string Condition)>();
-            foreach (var project in solution.Projects)
+            Console.WriteLine("\nПоиск if-конструкций в коде");
+            List<(string Class, string Method, string File, int Line, string Condition)> ifStatements = [];
+            foreach (Project project in solution.Projects)
             {
-                foreach (var document in project.Documents)
+                foreach (Document document in project.Documents)
                 {
                     if (document.Name.EndsWith(".g.cs") || document.Name.EndsWith(".designer.cs"))
-                        continue;
-                    var syntaxTree = await document.GetSyntaxTreeAsync();
-                    if (syntaxTree == null) continue;
-                    var root = await syntaxTree.GetRootAsync();
-                    var walker = new IfStatementWalker(document.Name);
-                    walker.Visit(root);
-                    foreach (var ifInfo in walker.IfStatements)
                     {
-                        ifStatements.Add((ifInfo.ClassName, ifInfo.MethodName, document.Name, ifInfo.Line, ifInfo.Condition));
+                        continue;
+                    }
+
+                    SyntaxTree? syntaxTree = await document.GetSyntaxTreeAsync();
+                    if (syntaxTree == null)
+                    {
+                        continue;
+                    }
+
+                    SyntaxNode root = await syntaxTree.GetRootAsync();
+                    IfStatementWalker walker = new(document.Name);
+                    walker.Visit(root);
+                    foreach ((string? ClassName, string? MethodName, int Line, string? Condition) in walker.IfStatements)
+                    {
+                        ifStatements.Add((ClassName, MethodName, document.Name, Line, Condition));
                     }
                 }
             }
             Console.WriteLine($"Всего найдено if-конструкций: {ifStatements.Count}\n");
             if (ifStatements.Any())
             {
-                var byClass = ifStatements.GroupBy(x => x.Class);
+                IEnumerable<IGrouping<string, (string Class, string Method, string File, int Line, string Condition)>> byClass = ifStatements.GroupBy(x => x.Class);
                 Console.WriteLine("Распределение по классам:");
-                foreach (var group in byClass.OrderByDescending(g => g.Count()).Take(10))
+                foreach (IGrouping<string, (string Class, string Method, string File, int Line, string Condition)>? group in byClass.OrderByDescending(g => g.Count()).Take(10))
                 {
-                    Console.WriteLine($" • {group.Key}: {group.Count()} if-конструкций");
+                    Console.WriteLine($"  • {group.Key}: {group.Count()} if-конструкций");
                 }
                 Console.WriteLine("\nДетализация (первые 10):");
-                foreach (var (className, methodName, file, line, condition) in ifStatements.Take(10))
+                foreach ((string? className, string? methodName, string? file, int line, string? condition) in ifStatements.Take(10))
                 {
-                    var conditionPreview = condition.Length > 40 ? condition.Substring(0, 40) + "..." : condition;
-                    Console.WriteLine($" • {className}.{methodName}() → {file}:{line}");
-                    Console.WriteLine($" if ({conditionPreview})");
+                    string conditionPreview = condition.Length > 40
+                    ? condition[..40] + "..."
+                    : condition;
+                    Console.WriteLine($"  • {className}.{methodName}() → {file}:{line}");
+                    Console.WriteLine($"    if ({conditionPreview})");
                 }
                 if (ifStatements.Count > 10)
                 {
-                    Console.WriteLine($" ... и еще {ifStatements.Count - 10} конструкций");
+                    Console.WriteLine($"  ... и еще {ifStatements.Count - 10} конструкций");
                 }
             }
         }
-        static async Task FindMethodsWithAttributes(Solution solution)
+        private static async Task FindMethodsWithAttributes(Solution solution)
         {
-            Console.WriteLine("Поиск методов с атрибутами");
-            var attributedMethods = new List<(string Class, string Method, string File, int Line, string Attribute)>();
-            foreach (var project in solution.Projects)
+            Console.WriteLine("\nПоиск методов с атрибутами");
+            List<(string Class, string Method, string File, int Line, string Attribute)> attributedMethods = [];
+            foreach (Project project in solution.Projects)
             {
-                foreach (var document in project.Documents)
+                foreach (Document document in project.Documents)
                 {
                     if (document.Name.EndsWith(".g.cs") || document.Name.EndsWith(".designer.cs"))
-                        continue;
-                    var syntaxTree = await document.GetSyntaxTreeAsync();
-                    if (syntaxTree == null) continue;
-                    var root = await syntaxTree.GetRootAsync();
-                    var walker = new AttributeWalker(document.Name);
-                    walker.Visit(root);
-                    foreach (var method in walker.AttributedMethods)
                     {
-                        attributedMethods.Add((method.ClassName, method.MethodName, document.Name, method.Line, method.AttributeName));
+                        continue;
+                    }
+
+                    SyntaxTree? syntaxTree = await document.GetSyntaxTreeAsync();
+                    if (syntaxTree == null)
+                    {
+                        continue;
+                    }
+
+                    SyntaxNode root = await syntaxTree.GetRootAsync();
+                    AttributeWalker walker = new(document.Name);
+                    walker.Visit(root);
+                    foreach ((string? ClassName, string? MethodName, int Line, string? AttributeName) in walker.AttributedMethods)
+                    {
+                        attributedMethods.Add((ClassName, MethodName, document.Name, Line, AttributeName));
                     }
                 }
             }
             Console.WriteLine($"Всего найдено методов с атрибутами: {attributedMethods.Count}\n");
             if (attributedMethods.Any())
             {
-                var byAttribute = attributedMethods.GroupBy(x => x.Attribute);
+                IEnumerable<IGrouping<string, (string Class, string Method, string File, int Line, string Attribute)>> byAttribute = attributedMethods.GroupBy(x => x.Attribute);
                 Console.WriteLine("Распределение по атрибутам:");
-                foreach (var group in byAttribute.OrderByDescending(g => g.Count()))
+                foreach (IGrouping<string, (string Class, string Method, string File, int Line, string Attribute)>? group in byAttribute.OrderByDescending(g => g.Count()))
                 {
-                    Console.WriteLine($" • {group.Key}: {group.Count()} методов");
+                    Console.WriteLine($"  • {group.Key}: {group.Count()} методов");
                 }
                 Console.WriteLine("\nДетализация:");
-                foreach (var (className, methodName, file, line, attribute) in attributedMethods)
+                foreach ((string? className, string? methodName, string? file, int line, string? attribute) in attributedMethods)
                 {
-                    Console.WriteLine($" • [{attribute}] {className}.{methodName}() → {file}:{line}");
+                    Console.WriteLine($"  • [{attribute}] {className}.{methodName}() → {file}:{line}");
                 }
             }
         }
-        static async Task AnalyzeMethodComplexity(Solution solution)
+        private static async Task AnalyzeMethodComplexity(Solution solution)
         {
-            Console.WriteLine("Анализ цикломатической сложности методов ");
-            var methodComplexity = new List<(string Class, string Method, int Complexity, int Lines, string File)>();
-            foreach (var project in solution.Projects)
+            Console.WriteLine("\nАнализ цикломатической сложности методов");
+            List<(string Class, string Method, int Complexity, int Lines, string File)> methodComplexity = [];
+            foreach (Project project in solution.Projects)
             {
-                foreach (var document in project.Documents)
+                foreach (Document document in project.Documents)
                 {
                     if (document.Name.EndsWith(".g.cs") || document.Name.EndsWith(".designer.cs"))
-                        continue;
-                    var syntaxTree = await document.GetSyntaxTreeAsync();
-                    if (syntaxTree == null) continue;
-                    var root = await syntaxTree.GetRootAsync();
-                    var walker = new ComplexityWalker();
-                    walker.Visit(root);
-                    foreach (var info in walker.MethodComplexity)
                     {
-                        methodComplexity.Add((info.ClassName, info.MethodName, info.Complexity, info.LineCount, document.Name));
+                        continue;
+                    }
+
+                    SyntaxTree? syntaxTree = await document.GetSyntaxTreeAsync();
+                    if (syntaxTree == null)
+                    {
+                        continue;
+                    }
+
+                    SyntaxNode root = await syntaxTree.GetRootAsync();
+                    ComplexityWalker walker = new();
+                    walker.Visit(root);
+                    foreach ((string? ClassName, string? MethodName, int Complexity, int LineCount) in walker.MethodComplexity)
+                    {
+                        methodComplexity.Add((ClassName, MethodName, Complexity, LineCount, document.Name));
                     }
                 }
             }
             Console.WriteLine($"Проанализировано методов: {methodComplexity.Count}\n");
             if (methodComplexity.Any())
             {
-                var avgComplexity = methodComplexity.Average(m => m.Complexity);
+                double avgComplexity = methodComplexity.Average(m => m.Complexity);
                 Console.WriteLine($"Средняя цикломатическая сложность: {avgComplexity:F2}");
-                var maxComplexity = methodComplexity.OrderByDescending(m => m.Complexity).First();
+                (string Class, string Method, int Complexity, int Lines, string File) maxComplexity = methodComplexity.OrderByDescending(m => m.Complexity).First();
                 Console.WriteLine($"\nСамый сложный метод: {maxComplexity.Class}.{maxComplexity.Method}");
-                Console.WriteLine($" Сложность: {maxComplexity.Complexity}");
-                Console.WriteLine($" Строк: {maxComplexity.Lines}");
-                Console.WriteLine($" Файл: {maxComplexity.File}");
+                Console.WriteLine($"  Сложность: {maxComplexity.Complexity}");
+                Console.WriteLine($"  Строк: {maxComplexity.Lines}");
+                Console.WriteLine($"  Файл: {maxComplexity.File}");
                 Console.WriteLine("\nМетоды с высокой сложностью (> 5):");
-                foreach (var item in methodComplexity.Where(m => m.Complexity > 5).OrderByDescending(m => m.Complexity))
+                foreach ((string Class, string Method, int Complexity, int Lines, string File) item in methodComplexity.Where(m => m.Complexity > 5).OrderByDescending(m => m.Complexity))
                 {
-                    Console.WriteLine($" • {item.Class}.{item.Method}() → сложность {item.Complexity} (строк {item.Lines})");
+                    Console.WriteLine($"  • {item.Class}.{item.Method}() → сложность {item.Complexity} (строк {item.Lines})");
                 }
             }
         }
-        static async Task VisualizeClassHierarchy(Solution solution)
+        private static async Task VisualizeClassHierarchy(Solution solution)
         {
-            Console.WriteLine("Визуализация иерархии классов");
+            Console.WriteLine("\nВизуализация иерархии классов");
             Console.WriteLine("Иерархия наследования:");
             Console.WriteLine(new string('─', 60));
-            var classesWithBase = _allClasses.Where(c => c.BaseType != "object").ToList();
+            List<ClassInfo> classesWithBase = _allClasses.Where(c => c.BaseType != "object").ToList();
             if (classesWithBase.Any())
             {
-                foreach (var classInfo in classesWithBase.OrderBy(c => c.BaseType))
+                foreach (ClassInfo? classInfo in classesWithBase.OrderBy(c => c.BaseType))
                 {
-                    Console.WriteLine($" {classInfo.FullName} → наследует: {classInfo.BaseType}");
+                    Console.WriteLine($"  {classInfo.FullName} → наследует: {classInfo.BaseType}");
                 }
             }
             else
             {
-                Console.WriteLine("Нет классов с наследованием (кроме object)");
+                Console.WriteLine("  Нет классов с наследованием (кроме object)");
             }
             Console.WriteLine("\nИнтерфейсы:");
-            var classesWithInterfaces = _allClasses.Where(c => c.Interfaces.Any()).ToList();
+            List<ClassInfo> classesWithInterfaces = _allClasses.Where(c => c.Interfaces.Any()).ToList();
             if (classesWithInterfaces.Any())
             {
-                foreach (var classInfo in classesWithInterfaces.OrderBy(c => c.Name))
+                foreach (ClassInfo? classInfo in classesWithInterfaces.OrderBy(c => c.Name))
                 {
-                    Console.WriteLine($" {classInfo.FullName} → реализует: {string.Join(", ", classInfo.Interfaces)}");
+                    Console.WriteLine($"  {classInfo.FullName} → реализует: {string.Join(", ", classInfo.Interfaces)}");
                 }
             }
             else
             {
-                Console.WriteLine("Нет классов, реализующих интерфейсы");
+                Console.WriteLine("  Нет классов, реализующих интерфейсы");
             }
         }
-        static async Task ExportResults()
+        private static async Task ExportResults()
         {
-            Console.WriteLine("Экспорт результатов");
+            Console.WriteLine("\nЭкспорт результатов");
             var exportData = new
             {
                 TotalClasses = _allClasses.Count,
@@ -428,12 +631,12 @@ namespace CooperativeProcurement.Analyzers
                     })
                 })
             };
-            var json = System.Text.Json.JsonSerializer.Serialize(exportData, new System.Text.Json.JsonSerializerOptions
+            string json = System.Text.Json.JsonSerializer.Serialize(exportData, new System.Text.Json.JsonSerializerOptions
             {
                 WriteIndented = true,
                 MaxDepth = 64
             });
-            var outputPath = "analysis_results.json";
+            string outputPath = "analysis_results.json";
             await File.WriteAllTextAsync(outputPath, json);
             Console.WriteLine($"Результаты экспортированы в файл: {outputPath}");
             Console.WriteLine($"Размер файла: {new FileInfo(outputPath).Length / 1024.0:F2} KB");

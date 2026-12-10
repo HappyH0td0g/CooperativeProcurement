@@ -1,4 +1,4 @@
-﻿namespace CooperativeProcurement.Core.Models
+﻿namespace CoopertaiveProcurement.Core.Models
 {
     public class OrderItem
     {

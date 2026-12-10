@@ -9,7 +9,7 @@ namespace CooperativeProcurement.Analyzers.Services
     /// </summary>
     public class AttributeWalker : CSharpSyntaxWalker
     {
-        public List<(string ClassName, string MethodName, int Line, string AttributeName)> AttributedMethods { get; } = new();
+        public List<(string ClassName, string MethodName, int Line, string AttributeName)> AttributedMethods { get; } = [];
         private string? _currentClassName;
         private readonly string _fileName;
 
@@ -28,10 +28,10 @@ namespace CooperativeProcurement.Analyzers.Services
         {
             if (_currentClassName != null && node.AttributeLists.Any())
             {
-                var line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-                foreach (var attrList in node.AttributeLists)
+                int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                foreach (AttributeListSyntax attrList in node.AttributeLists)
                 {
-                    foreach (var attr in attrList.Attributes)
+                    foreach (AttributeSyntax attr in attrList.Attributes)
                     {
                         AttributedMethods.Add((
                             _currentClassName,
@@ -110,7 +110,7 @@ namespace CooperativeProcurement.Analyzers.Services
     /// </summary>
     public class ComplexityWalker : CSharpSyntaxWalker
     {
-        public List<(string ClassName, string MethodName, int Complexity, int LineCount)> MethodComplexity { get; } = new();
+        public List<(string ClassName, string MethodName, int Complexity, int LineCount)> MethodComplexity { get; } = [];
         private string? _currentClassName;
 
         public override void VisitClassDeclaration(ClassDeclarationSyntax node)
@@ -123,11 +123,11 @@ namespace CooperativeProcurement.Analyzers.Services
         {
             if (_currentClassName != null)
             {
-                var counter = new ComplexityCounter();
+                ComplexityCounter counter = new();
                 counter.Visit(node);
 
-                var span = node.GetLocation().GetLineSpan();
-                var lineCount = span.EndLinePosition.Line - span.StartLinePosition.Line + 1;
+                FileLinePositionSpan span = node.GetLocation().GetLineSpan();
+                int lineCount = span.EndLinePosition.Line - span.StartLinePosition.Line + 1;
 
                 MethodComplexity.Add((
                     _currentClassName,
